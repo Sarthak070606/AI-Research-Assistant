@@ -164,12 +164,10 @@ LANGGRAPG_PRJECT2/
 ### 1. Clone the Repository
 
 ```bash
-git clon "https://github.com/Sarthak070606/AI-Research-Assistant.git
+git clone "https://github.com/Sarthak070606/AI-Research-Assistant.git
 ```
 
-```bash
-cd YOUR_REPOSITORY
-```
+
 
 ### 2. Create a Virtual Environment
 
