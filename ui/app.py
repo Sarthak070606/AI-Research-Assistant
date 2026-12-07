@@ -20,30 +20,74 @@ st.set_page_config(
     layout="wide"
 )
 
+
+
+
 st.title("Research Platform")
+
 st.caption(
     "Multi-agent research system "
-    "(LangGraph + Chroma + Ollama + optional Tavily)"
+    "(LangGraph + Chroma + Ollama / OpenRouter + Tavily)"
 )
 
-AVAILABLE_MODELS = [
-    "phi4-mini:latest",
-    "llama3.2:3b",
-    "gemma3:4b",
-    "qwen3:4b",
-    "deepseek-coder:1.3b"
-]
+
+def get_setting(name, default=""):
+    """Read configuration from environment or Streamlit Secrets."""
+
+    value = os.getenv(name)
+
+    if value:
+        return value
+
+    try:
+        return st.secrets.get(name, default)
+
+    except Exception:
+        return default
+
+
+LLM_PROVIDER = str(
+    get_setting("LLM_PROVIDER", "ollama")
+).strip().lower()
+
+
+if LLM_PROVIDER == "openrouter":
+
+    AVAILABLE_MODELS = [
+        str(
+            get_setting(
+                "OPENROUTER_MODEL",
+                "nvidia/nemotron-3.5-super-vl:free"
+            )
+        ).strip()
+    ]
+
+else:
+
+    AVAILABLE_MODELS = [
+        "phi4-mini:latest",
+        "llama3.2:3b",
+        "gemma3:4b",
+        "qwen3:4b",
+        "deepseek-coder:1.3b"
+    ]
+
+
 
 
 def compare_models(query, research_result, models):
 
     if not models:
+
         research_result["model_answers"] = {}
+
         return research_result
 
     from agents.multi_llm import generate_model_answers
 
-    with st.spinner("Generating answers from selected LLMs..."):
+    with st.spinner(
+        "Generating answers from selected LLMs..."
+    ):
 
         research_result["model_answers"] = generate_model_answers(
             query=query,
@@ -54,23 +98,27 @@ def compare_models(query, research_result, models):
     return research_result
 
 
+
 def run_diagnostics():
 
     diagnostics = []
 
-    # Python Environment
+    provider = str(
+        get_setting("LLM_PROVIDER", "ollama")
+    ).strip().lower()
+
     diagnostics.append({
         "Component": "Python",
         "Status": "Success",
         "Details": sys.version.split()[0]
     })
 
-    # Required Packages
+
+
     required_packages = [
         "streamlit",
         "langchain",
         "langgraph",
-        "langchain_ollama",
         "chromadb",
         "dotenv",
         "requests",
@@ -78,16 +126,31 @@ def run_diagnostics():
         "langchain_text_splitters"
     ]
 
+    if provider == "ollama":
+
+        required_packages.append(
+            "langchain_ollama"
+        )
+
+    elif provider == "openrouter":
+
+        required_packages.append(
+            "langchain_openai"
+        )
+
     for package in required_packages:
 
         try:
+
             installed = (
                 importlib.util.find_spec(package) is not None
             )
 
             diagnostics.append({
                 "Component": package,
-                "Status": "Success" if installed else "Failed",
+                "Status": (
+                    "Success" if installed else "Failed"
+                ),
                 "Details": (
                     "Installed" if installed
                     else "Not installed"
@@ -102,70 +165,179 @@ def run_diagnostics():
                 "Details": str(exc)
             })
 
-    # Ollama Connection
-    ollama_url = os.getenv(
-        "OLLAMA_BASE_URL",
-        "http://localhost:11434"
-    ).strip().rstrip("/")
 
-    try:
 
-        response = requests.get(
-            f"{ollama_url}/api/tags",
-            timeout=5
-        )
+    diagnostics.append({
+        "Component": "LLM Provider",
+        "Status": (
+            "Success"
+            if provider in ["ollama", "openrouter"]
+            else "Failed"
+        ),
+        "Details": provider
+    })
 
-        if response.ok:
 
-            models = response.json().get("models", [])
+    if provider == "ollama":
 
-            model_names = [
-                model.get("name", "")
-                for model in models
-            ]
+        ollama_url = str(
+            get_setting(
+                "OLLAMA_BASE_URL",
+                "http://localhost:11434"
+            )
+        ).strip().rstrip("/")
 
-            diagnostics.append({
-                "Component": "Ollama Server",
-                "Status": "Success",
-                "Details": (
-                    f"Connected | {len(model_names)} models available"
+        try:
+
+            response = requests.get(
+                f"{ollama_url}/api/tags",
+                timeout=5
+            )
+
+            if response.ok:
+
+                models = response.json().get(
+                    "models", []
                 )
-            })
 
-            diagnostics.append({
-                "Component": "Available Ollama Models",
-                "Status": (
-                    "Success" if model_names else "Warning"
-                ),
-                "Details": (
-                    ", ".join(model_names)
-                    if model_names
-                    else "No models found"
-                )
-            })
+                model_names = [
+                    model.get("name", "")
+                    for model in models
+                ]
 
-        else:
+                diagnostics.append({
+                    "Component": "Ollama Server",
+                    "Status": "Success",
+                    "Details": (
+                        f"Connected | "
+                        f"{len(model_names)} models available"
+                    )
+                })
+
+                diagnostics.append({
+                    "Component": "Available Ollama Models",
+                    "Status": (
+                        "Success" if model_names else "Warning"
+                    ),
+                    "Details": (
+                        ", ".join(model_names)
+                        if model_names
+                        else "No models found"
+                    )
+                })
+
+            else:
+
+                diagnostics.append({
+                    "Component": "Ollama Server",
+                    "Status": "Failed",
+                    "Details": f"HTTP {response.status_code}"
+                })
+
+        except Exception as exc:
 
             diagnostics.append({
                 "Component": "Ollama Server",
                 "Status": "Failed",
-                "Details": f"HTTP {response.status_code}"
+                "Details": str(exc)
             })
 
-    except Exception as exc:
+        default_model = get_setting(
+            "LLM_MODEL",
+            "phi4-mini:latest"
+        )
+
+
+    elif provider == "openrouter":
+
+        api_key = str(
+            get_setting(
+                "OPENROUTER_API_KEY",
+                ""
+            )
+        ).strip()
+
+        default_model = str(
+            get_setting(
+                "OPENROUTER_MODEL",
+                ""
+            )
+        ).strip()
 
         diagnostics.append({
             "Component": "Ollama Server",
-            "Status": "Failed",
-            "Details": str(exc)
+            "Status": "Success",
+            "Details": (
+                "Skipped: OpenRouter selected. "
+                "Local Ollama is not required."
+            )
         })
 
-    # Tavily API Configuration
-    tavily_key = os.getenv("TAVILY_API_KEY", "").strip()
+        diagnostics.append({
+            "Component": "OpenRouter API Key",
+            "Status": (
+                "Success" if api_key else "Failed"
+            ),
+            "Details": (
+                "API key configured"
+                if api_key
+                else "OPENROUTER_API_KEY is missing"
+            )
+        })
+
+        diagnostics.append({
+            "Component": "OpenRouter Model",
+            "Status": (
+                "Success" if default_model else "Failed"
+            ),
+            "Details": (
+                default_model
+                if default_model
+                else "OPENROUTER_MODEL is missing"
+            )
+        })
+
+  
+
+    else:
+
+        default_model = ""
+
+        diagnostics.append({
+            "Component": "LLM Configuration",
+            "Status": "Failed",
+            "Details": (
+                "Unsupported provider. "
+                "Choose ollama or openrouter."
+            )
+        })
+
+    diagnostics.append({
+        "Component": "Default LLM",
+        "Status": (
+            "Success" if default_model else "Failed"
+        ),
+        "Details": (
+            default_model
+            if default_model
+            else "No model configured"
+        )
+    })
+
+
+
+    tavily_key = str(
+        get_setting(
+            "TAVILY_API_KEY",
+            ""
+        )
+    ).strip()
 
     diagnostics.append({
         "Component": "Tavily API",
-        "Status": "Success" if tavily_key else "Warning",
+        "Status": (
+            "Success" if tavily_key else "Warning"
+        ),
         "Details": (
             "API key configured"
             if tavily_key
@@ -173,20 +345,8 @@ def run_diagnostics():
         )
     })
 
-    # Default LLM
-    default_model = os.getenv(
-        "LLM_MODEL",
-        "phi4-mini:latest"
-    )
 
-    diagnostics.append({
-        "Component": "Default LLM",
-        "Status": "Success",
-        "Details": default_model
-    })
-
-    # Embedding Model
-    embedding_model = os.getenv(
+    embedding_model = get_setting(
         "EMBEDDING_MODEL",
         "all-MiniLM-L6-v2"
     )
@@ -197,7 +357,8 @@ def run_diagnostics():
         "Details": embedding_model
     })
 
-    # Chroma Vector Store
+
+
     try:
 
         from tools.rag_store import get_collection
@@ -239,7 +400,7 @@ def run_diagnostics():
     return diagnostics
 
 
-# SIDEBAR
+
 with st.sidebar:
 
     st.header("Settings")
@@ -265,10 +426,7 @@ with st.sidebar:
     selected_models = st.multiselect(
         "Select LLMs to compare",
         options=AVAILABLE_MODELS,
-        default=[
-            "phi4-mini:latest",
-            "qwen3:4b"
-        ]
+        default=AVAILABLE_MODELS
     )
 
     st.markdown("---")
@@ -289,20 +447,35 @@ with st.sidebar:
 
     st.markdown("---")
 
-    st.info(
-        "LLM runs locally through Ollama. "
-        "Tavily web search is optional."
-    )
+    if LLM_PROVIDER == "openrouter":
+
+        st.info(
+            "LLM runs through OpenRouter cloud API."
+        )
+
+        configured_model = get_setting(
+            "OPENROUTER_MODEL",
+            "Not configured"
+        )
+
+    else:
+
+        st.info(
+            "LLM runs locally through Ollama."
+        )
+
+        configured_model = get_setting(
+            "LLM_MODEL",
+            "phi4-mini:latest"
+        )
 
     st.caption(
-        f"Configured model: "
-        f"{os.getenv('LLM_MODEL', 'phi4-mini:latest')} | "
-        f"Ollama: "
-        f"{os.getenv('OLLAMA_BASE_URL', 'http://localhost:11434')}"
+        f"Provider: {LLM_PROVIDER} | "
+        f"Model: {configured_model}"
     )
 
 
-# MAIN TABS
+
 tab_research, tab_docs, tab_diagnostics = st.tabs([
     "Research",
     "Documents",
@@ -310,10 +483,13 @@ tab_research, tab_docs, tab_diagnostics = st.tabs([
 ])
 
 
-# DOCUMENT UPLOAD
+
+
 with tab_docs:
 
-    st.subheader("Upload documents to knowledge base")
+    st.subheader(
+        "Upload documents to knowledge base"
+    )
 
     uploaded = st.file_uploader(
         "PDF / TXT / DOCX",
@@ -324,31 +500,43 @@ with tab_docs:
     if st.button("Add to Chroma") and uploaded:
 
         from tools.doc_loader import load_document
-        from tools.rag_store import add_documents, split_text
+
+        from tools.rag_store import (
+            add_documents,
+            split_text
+        )
 
         texts = []
         metas = []
 
         for file in uploaded:
 
-            suffix = os.path.splitext(file.name)[1]
+            suffix = os.path.splitext(
+                file.name
+            )[1]
 
             with tempfile.NamedTemporaryFile(
                 delete=False,
                 suffix=suffix
             ) as tmp_file:
 
-                tmp_file.write(file.getbuffer())
+                tmp_file.write(
+                    file.getbuffer()
+                )
+
                 tmp_path = tmp_file.name
 
             try:
 
-                text = load_document(tmp_path)
+                text = load_document(
+                    tmp_path
+                )
 
             finally:
 
                 try:
                     os.unlink(tmp_path)
+
                 except OSError:
                     pass
 
@@ -368,7 +556,10 @@ with tab_docs:
 
         if texts:
 
-            ok = add_documents(texts, metas)
+            ok = add_documents(
+                texts,
+                metas
+            )
 
             if ok:
 
@@ -379,11 +570,15 @@ with tab_docs:
 
             else:
 
-                st.error("Failed to add documents")
+                st.error(
+                    "Failed to add documents"
+                )
 
         else:
 
-            st.warning("No usable text extracted")
+            st.warning(
+                "No usable text extracted"
+            )
 
     if st.button("Clear knowledge base"):
 
@@ -394,14 +589,14 @@ with tab_docs:
         st.info("Cleared")
 
 
-# DIAGNOSTICS
+
 with tab_diagnostics:
 
     st.subheader("System Diagnostics")
 
     st.write(
-        "Check your application dependencies, Ollama connection, "
-        "configured models, Tavily key and Chroma initialization."
+        "Check dependencies, selected LLM provider, "
+        "API configuration, Tavily and Chroma initialization."
     )
 
     if st.button(
@@ -409,7 +604,9 @@ with tab_diagnostics:
         type="primary"
     ):
 
-        with st.spinner("Checking system components..."):
+        with st.spinner(
+            "Checking system components..."
+        ):
 
             diagnostics = run_diagnostics()
 
@@ -436,9 +633,20 @@ with tab_diagnostics:
 
         c1, c2, c3 = st.columns(3)
 
-        c1.metric("Successful", success_count)
-        c2.metric("Failed", failed_count)
-        c3.metric("Warnings", warning_count)
+        c1.metric(
+            "Successful",
+            success_count
+        )
+
+        c2.metric(
+            "Failed",
+            failed_count
+        )
+
+        c3.metric(
+            "Warnings",
+            warning_count
+        )
 
         st.markdown("---")
 
@@ -451,13 +659,22 @@ with tab_diagnostics:
                 with c1:
 
                     if item["Status"] == "Success":
-                        st.success(item["Status"])
+
+                        st.success(
+                            item["Status"]
+                        )
 
                     elif item["Status"] == "Failed":
-                        st.error(item["Status"])
+
+                        st.error(
+                            item["Status"]
+                        )
 
                     else:
-                        st.warning(item["Status"])
+
+                        st.warning(
+                            item["Status"]
+                        )
 
                 with c2:
 
@@ -465,10 +682,13 @@ with tab_diagnostics:
                         f"**{item['Component']}**"
                     )
 
-                    st.caption(item["Details"])
+                    st.caption(
+                        item["Details"]
+                    )
 
 
-# RESEARCH
+
+
 with tab_research:
 
     query = st.text_area(
@@ -490,31 +710,45 @@ with tab_research:
         )
 
     if "thread_id" not in st.session_state:
+
         st.session_state.thread_id = None
 
     if "plan" not in st.session_state:
+
         st.session_state.plan = []
 
     if "waiting_approval" not in st.session_state:
+
         st.session_state.waiting_approval = False
 
     if "result" not in st.session_state:
+
         st.session_state.result = None
+
+
 
     if start_btn and query.strip():
 
         st.session_state.query = query.strip()
+
         st.session_state.result = None
 
         if use_human:
 
-            with st.spinner("Creating research plan..."):
+            with st.spinner(
+                "Creating research plan..."
+            ):
 
                 from graphs.research_graph import get_plan_only
 
-                res = get_plan_only(query.strip())
+                res = get_plan_only(
+                    query.strip()
+                )
 
-                st.session_state.plan = res.get("plan", [])
+                st.session_state.plan = res.get(
+                    "plan",
+                    []
+                )
 
                 st.session_state.thread_id = res.get(
                     "thread_id"
@@ -526,7 +760,9 @@ with tab_research:
 
         else:
 
-            with st.spinner("Running full research..."):
+            with st.spinner(
+                "Running full research..."
+            ):
 
                 from graphs.research_graph import run_research
 
@@ -547,17 +783,21 @@ with tab_research:
 
                 st.session_state.waiting_approval = False
 
-    # PLAN APPROVAL
+
     if (
         st.session_state.waiting_approval
         and st.session_state.plan
     ):
 
-        st.subheader("Research Plan — Approve or edit")
+        st.subheader(
+            "Research Plan — Approve or edit"
+        )
 
         plan_text = "\n".join([
             f"{i+1}. {plan}"
-            for i, plan in enumerate(st.session_state.plan)
+            for i, plan in enumerate(
+                st.session_state.plan
+            )
         ])
 
         edited = st.text_area(
@@ -597,7 +837,9 @@ with tab_research:
 
                     else:
 
-                        new_plan.append(line)
+                        new_plan.append(
+                            line
+                        )
 
                 with st.spinner(
                     "Agents working "
@@ -630,14 +872,17 @@ with tab_research:
 
         with c2:
 
-            if st.button("Reject / Redo plan"):
+            if st.button(
+                "Reject / Redo plan"
+            ):
 
                 st.session_state.waiting_approval = False
+
                 st.session_state.plan = []
 
                 st.rerun()
 
-    # RESEARCH RESULTS
+
     if st.session_state.result:
 
         result = st.session_state.result
@@ -661,7 +906,10 @@ with tab_research:
         with t1:
 
             st.markdown(
-                result.get("report", "No report")
+                result.get(
+                    "report",
+                    "No report"
+                )
             )
 
         with t2:
@@ -671,7 +919,9 @@ with tab_research:
                 1
             ):
 
-                st.write(f"{i}. {plan}")
+                st.write(
+                    f"{i}. {plan}"
+                )
 
         with t3:
 
@@ -681,16 +931,25 @@ with tab_research:
             ):
 
                 with st.expander(
-                    research.get("question", "Finding")
+                    research.get(
+                        "question",
+                        "Finding"
+                    )
                 ):
 
                     st.write(
-                        research.get("findings", "")
+                        research.get(
+                            "findings",
+                            ""
+                        )
                     )
 
         with t4:
 
-            sources = result.get("sources", [])
+            sources = result.get(
+                "sources",
+                []
+            )
 
             if sources:
 
@@ -698,12 +957,17 @@ with tab_research:
 
                 for source in sources:
 
-                    url = source.get("url", "")
+                    url = source.get(
+                        "url",
+                        ""
+                    )
 
                     if url and url in seen_urls:
+
                         continue
 
                     if url:
+
                         seen_urls.add(url)
 
                     st.markdown(
@@ -727,15 +991,24 @@ with tab_research:
             )
 
             if contradictions:
-                st.json(contradictions)
+
+                st.json(
+                    contradictions
+                )
 
             else:
-                st.info("No strong contradictions detected")
+
+                st.info(
+                    "No strong contradictions detected"
+                )
 
         with t6:
 
             st.json(
-                result.get("verification", {})
+                result.get(
+                    "verification",
+                    {}
+                )
             )
 
             st.metric(
@@ -745,7 +1018,9 @@ with tab_research:
 
         with t7:
 
-            st.subheader("Multiple LLM Answer Comparison")
+            st.subheader(
+                "Multiple LLM Answer Comparison"
+            )
 
             model_answers = result.get(
                 "model_answers",
@@ -764,7 +1039,9 @@ with tab_research:
 
                     for model_name in successful_models:
 
-                        model_data = model_answers[model_name]
+                        model_data = model_answers[
+                            model_name
+                        ]
 
                         with st.expander(
                             f"{model_name} | "
@@ -773,16 +1050,22 @@ with tab_research:
                         ):
 
                             st.markdown(
-                                model_data.get("answer", "")
+                                model_data.get(
+                                    "answer",
+                                    ""
+                                )
                             )
 
                             st.download_button(
                                 label=(
                                     f"Download {model_name} answer"
                                 ),
-                                data=model_data.get("answer", ""),
+                                data=model_data.get(
+                                    "answer",
+                                    ""
+                                ),
                                 file_name=(
-                                    f"{model_name.replace(':', '_')}"
+                                    f"{model_name.replace(':', '_').replace('/', '_')}"
                                     "_answer.md"
                                 ),
                                 mime="text/markdown",
@@ -822,15 +1105,22 @@ with tab_research:
                 )
 
 
-# RAINBOW FOOTER
+
 st.markdown("""
 <style>
+
 .rainbow-text {
+
     text-align: center;
+
     padding: 25px 10px;
+
     font-size: 32px;
+
     font-weight: 900;
+
     letter-spacing: 2px;
+
     background: linear-gradient(
         90deg,
         #ff0000,
@@ -842,23 +1132,32 @@ st.markdown("""
         #9400d3,
         #ff0000
     );
+
     background-size: 300% auto;
+
     -webkit-background-clip: text;
+
     -webkit-text-fill-color: transparent;
+
     animation: rainbow 5s linear infinite;
+
     filter: drop-shadow(
         0px 0px 8px rgba(255, 0, 150, 0.25)
     );
 }
 
 @keyframes rainbow {
+
     0% {
         background-position: 0% center;
     }
+
     100% {
         background-position: 300% center;
     }
+
 }
+
 </style>
 
 <div class="rainbow-text">
