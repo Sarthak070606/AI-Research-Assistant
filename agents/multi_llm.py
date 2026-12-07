@@ -8,7 +8,6 @@ def generate_model_answers(query, research_result, selected_models):
     results = {}
 
     report = research_result.get("report", "")
-
     findings = research_result.get("research_results", [])
 
     findings_text = "\n\n".join(
@@ -52,9 +51,7 @@ RESEARCH FINDINGS:
 
 RESEARCH SOURCES:
 {sources_text}
-"""
-
-    research_context = research_context[:16000]
+"""[:16000]
 
     prompt = f"""
 You are an independent AI research assistant.
@@ -90,7 +87,6 @@ Generate a complete, detailed research answer.
             )
 
             response = llm.invoke(prompt)
-
             answer = response.content
 
             if isinstance(answer, list):
