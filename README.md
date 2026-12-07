@@ -164,7 +164,7 @@ LANGGRAPG_PRJECT2/
 ### 1. Clone the Repository
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/YOUR_REPOSITORY.git
+git clon "https://github.com/Sarthak070606/AI-Research-Assistant.git
 ```
 
 ```bash
@@ -298,12 +298,12 @@ It demonstrates practical applications of:
 
 ## 👨‍💻 Author
 
-**Your Name**
+**SARTHAK JAIN**
 
 AI / ML Developer | Python | LangChain | LangGraph | RAG | LLMs
 
-- GitHub: https://github.com/YOUR_USERNAME
-- LinkedIn: YOUR_LINKEDIN_URL
+- GitHub: github.com/Sarthak070606
+- LinkedIn: linkedin.com/in/sarthak-jain-0aa9b834b
 
 ---
 
