@@ -1,0 +1,101 @@
+
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+secrets.toml
+
+.venv/
+venv/
+env/
+ENV/
+
+
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ==============================
+# IDE & Editors
+# ==============================
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ==============================
+# ChromaDB & Vector Storage
+# ==============================
+data/chroma/
+chroma/
+chroma_db/
+vectorstore/
+vector_store/
+
+# ==============================
+# Databases
+# ==============================
+*.db
+*.sqlite
+*.sqlite3
+
+# ==============================
+# Uploaded & Temporary Files
+# ==============================
+uploads/
+temp/
+tmp/
+*.tmp
+*.temp
+
+# ==============================
+# Logs
+# ==============================
+*.log
+logs/
+
+# ==============================
+# Model Files & Checkpoints
+# ==============================
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+*.onnx
+*.bin
+
+# ==============================
+# Jupyter Notebook
+# ==============================
+.ipynb_checkpoints/
+
+# ==============================
+# Build & Distribution
+# ==============================
+build/
+dist/
+*.egg-info/
+
+# ==============================
+# OS Generated Files
+# ==============================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ==============================
+# Streamlit
+# ==============================
+.streamlit/cache/
+
+# ==============================
+# Backup Files
+# ==============================
+*.bak
+*.old
+*.backup
